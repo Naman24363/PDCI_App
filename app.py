@@ -3,6 +3,7 @@ import json
 import os
 import secrets
 import sqlite3
+from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP
 from decimal import Decimal as D
@@ -33,10 +34,13 @@ app.config.update(
 )
 
 
+@contextmanager
 def db():
-    c = sqlite3.connect(os.getenv("PDC_DB", "pdc.db"), timeout=10)
-    c.row_factory = sqlite3.Row
-    return c
+    # SQLite's context manager ends the transaction but leaves the file open.
+    with closing(sqlite3.connect(os.getenv("PDC_DB", "pdc.db"), timeout=10)) as c:
+        c.row_factory = sqlite3.Row
+        with c:
+            yield c
 
 
 def today():

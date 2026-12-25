@@ -1,13 +1,61 @@
 # PDC India employee system
 
-Local development uses Flask and SQLite. From the checkout with Python 3.11 or later run
+## Windows setup with PowerShell
 
-    python -m venv .venv
-    .venv/bin/python -m pip install -r requirements.txt
-    .venv/bin/python check.py
-    .venv/bin/python app.py
+Install [Python 3.11 or newer](https://www.python.org/downloads/windows/) and [Git for Windows](https://gitforwindows.org/). Open PowerShell. If you already have the project, open PowerShell in the folder containing `app.py` and skip the clone step.
 
-Keep port 5000 private. The first visitor can register the administrator on an empty database. After registration sign in, then use Accounts to create people and select each person to configure PF and salary. There are no default credentials. The ignored pdc.db contains all records including the audit log. Back it up securely. PDC_DB can select a different database file. Sessions expire on restart unless SESSION_KEY is supplied securely.
+### 1. Get the project
+
+```powershell
+git clone https://github.com/Naman24363/PDCI_App.git
+Set-Location .\PDCI_App
+```
+
+### 2. Install and check
+
+Run these commands one at a time in the project folder. Skip the first command if you already created `.venv`.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe check.py
+```
+
+These commands use the virtual environment directly. You can leave PowerShell's execution policy unchanged. The requirements include `tzdata` for India time.
+
+The check uses a temporary database and leaves employee records untouched. Wait for this message and a return to the PowerShell prompt without a traceback.
+
+```text
+Empty setup, CSRF rejection, exports, time zone and database cleanup passed
+```
+
+### 3. Start the app
+
+```powershell
+.\.venv\Scripts\python.exe app.py
+```
+
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000) on the same computer. Keep PowerShell open while using the app. Press **Ctrl+C** to stop it. To start it again, run just the command above from the project folder.
+
+On first use, select **Create administrator** and choose your own login ID and password. The first visitor can create this account, so keep the server private. Sign in and use **Accounts** to add people and configure salary and PF. There are no default credentials or sample records.
+
+## Update an existing Windows installation
+
+Stop the server with **Ctrl+C**. If you cloned the repository using Git, run these commands from the project folder. This also updates older copies that reported `WinError 32` on `empty.db` after the checks.
+
+```powershell
+git pull --ff-only origin main
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe check.py
+```
+
+If you downloaded a ZIP instead, get the latest ZIP from **Code → Download ZIP**. Extract it separately and copy the updated source files into your project folder. Preserve your database and virtual environment. Run the install and check commands above, skipping `git pull`. Then start the app using step 3.
+
+## Local data
+
+The default SQLite file `pdc.db` contains employee records and the audit log. Git ignores it. Stop the server before backing it up and keep backups private. Avoid storing a live payroll database in a folder synced by OneDrive. You can set `PDC_DB` to a private local database path before starting the app. Changing the path to a new file starts an empty database and does not transfer existing records.
+
+Sessions expire on restart unless you supply a persistent `SESSION_KEY` securely.
 
 ## Working assumptions
 
