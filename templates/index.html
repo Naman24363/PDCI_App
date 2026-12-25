@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PDC India · Employee system</title><link rel="stylesheet" href="/static/style.css">
+{% macro fields(op) %}<input type="hidden" name="token" value="{{token}}"><input type="hidden" name="op" value="{{op}}">{% endmacro %}
+{% macro credentials(new) %}
+{% if new %}<label>Full name<input name="name" required></label>{% endif %}
+<label>Login ID<input name="login" autocomplete="username" required></label>
+<label>Password<input name="password" type="password" minlength="8" autocomplete="{{'new-password' if new else 'current-password'}}" required></label>
+{% endmacro %}
+{% macro job(row,idx) %}
+<form method="post">{{fields('job')}}<input type="hidden" name="row" value="{{idx}}">
+{% for k in headers %}<label>{{k}}<input name="{{k}}" value="{{row[loop.index0]}}" type="{{'date' if loop.index>3 else 'text'}}" {{'required' if not loop.last}}></label>{% endfor %}<button>Save deployment</button></form>
+{% endmacro %}
+<body><header><strong><b>P</b> PDC India</strong>{% if me %}<small>{{me.name}} · {{me.role}}</small><form method="post">{{fields('logout')}}<button>Sign out</button></form>{% endif %}</header>
+<main class="{{'auth' if not me}}">
+{% for msg in get_flashed_messages() %}<aside>{{msg}}</aside>{% endfor %}
+{% if not me %}
+<section><small>EMPLOYEE SYSTEM</small><h1>{{'Create administrator' if setup else 'Welcome back'}}</h1>
+<form method="post">{{fields('setup' if setup else 'login')}}{{credentials(setup)}}<button>{{'Create account' if setup else 'Sign in'}} →</button></form></section>
+{% else %}
+<nav>{% for t in tabs %}<a class="{{'active' if t==tab}}" href="{{url_for('home',tab=t,id=u.id,day=day)}}">{{t}}</a>{% endfor %}</nav>
+<div class="bar"><h1>{{tab}}</h1><form method="get"><input type="hidden" name="tab" value="{{tab}}">
+{% if manager %}<label>Account<select name="id" onchange="this.form.submit()">{% for x in users %}<option value="{{x.id}}" {{'selected' if x.id==u.id}}>{{x.name}} · {{x.id}}{{' (inactive)' if not x.active}}</option>{% endfor %}</select></label>{% endif %}
+{% if tab in tabs[:2] %}<label>{{'Date' if tab==tabs[0] else 'Any date in pay month'}}<input type="date" name="day" value="{{day}}" required></label>
+{% if tab==tabs[0] %}<label>Period<select name="span">{% for s in ['Day','Week','Month'] %}<option {{'selected' if span==s}}>{{s}}</option>{% endfor %}</select></label>{% endif %}<button>View</button>{% endif %}</form></div>
+{% if not u.active %}<aside>Deactivated · {{p.exit}}</aside>{% endif %}
+{% if tab in ['Attendance','Requests'] %}
+<div class="grid"><section>Today · {{now}}<h2>{{p.days.get(now,'Unmarked')}}</h2></section><section>Paid leave remaining<h2>{{left}} / 12</h2></section><section>Weekly offs available<h2>{{offs}}</h2></section></div>
+{% endif %}
+{% if tab=='Attendance' and u.active %}
+{% if manager %}<section><h2>Record or correct attendance</h2><form method="post">{{fields('mark')}}<label>Date<input type="date" name="day" value="{{day}}" max="{{now}}" required></label><label>Status<select name="status">{% for s in statuses %}<option {{'selected' if p.days.get(day|string)==s}}>{{s}}</option>{% endfor %}</select></label><button>Save</button></form>
+<details><summary>Import Excel</summary><p>Use Date and Status columns in an .xlsx file. Dates use YYYY-MM-DD. Status options are {{statuses|join(', ')}}. Matching dates will be replaced.</p><form method="post" enctype="multipart/form-data">{{fields('import')}}<input type="file" name="file" accept=".xlsx" required><button>Import</button></form></details></section>
+{% elif now not in p.days %}<section><h2>Mark today</h2><form method="post">{{fields('mark')}}<input type="hidden" name="day" value="{{now}}"><button name="status" value="Present">Present</button><button name="status" value="Absent">Absent</button></form></section>{% endif %}
+{% elif tab=='Deployment' and manager and u.active %}<section><details open><summary>Add deployment</summary>{{job([],'')}}</details></section>
+{% elif tab=='Payslips' and draft %}
+<section><h2>{{m}} · Draft</h2><p>Amounts in INR. Check attendance before finalizing. Enter company-covered ESIC shares and any overrides. December retention is paid in January.</p>
+<form method="post" class="pay" onsubmit="return confirm('Finalize permanently?')">{{fields('freeze')}}<input type="hidden" name="month" value="{{m}}">
+{% for group,items in groups %}<fieldset><legend>{{group}}</legend>{% for k in items %}<label>{{k}}<input name="{{k}}" type="number" min="0" step=".01" required value="{{draft[k]}}"></label>{% endfor %}</fieldset>{% endfor %}
+<label>Net pay override (optional)<input name="net" type="number" min="0" step=".01"></label><h2>Net pay ₹<output>{{draft['Net pay']}}</output></h2><button>Finalize payslip</button></form></section>
+<script>
+const pay=document.querySelector('.pay'), inputs=[...pay.querySelectorAll('input[type=number]')];
+const field=name=>pay.elements.namedItem(name);
+const unpaid={{unpaid}};
+pay.oninput=({target})=>{
+  if(target.name==='Salary'){
+    const salary=Number(target.value);
+    field('Unpaid absence').value=(salary*unpaid/26).toFixed(2);
+    if({{p.pf|tojson}}){
+      field('Employee PF').value=(salary*.12).toFixed(2);
+      field('Employer PF').value=(salary*.13).toFixed(2);
+    }
+  }
+  if(target.name==='Retention accrued' && '{{m}}'.endsWith('-12')){
+    field('Retention payout').value=(Number(target.value)+Number(field('Retention payout').defaultValue)-Number(target.defaultValue)).toFixed(2);
+  }
+  pay.querySelector('output').value=field('net').value || inputs.reduce((total,x,i)=>total+(i<9?1:i<15?-1:0)*Number(x.value),0).toFixed(2)}
+</script>
+{% elif tab=='Requests' %}
+{% if not manager %}<section><form method="post">{{fields('request')}}<label>Type<select name="kind" onchange="this.form.day.required=this.value==='Leave'"><option>General</option><option>Leave</option></select></label><label>Leave date<input type="date" name="day" min="{{now}}"></label><label>Message<textarea name="note" required></textarea></label><button>Send request</button></form></section>{% endif %}
+{% for r in p.requests|reverse %}<section><small>{{r.sent}} · {{r.status}}</small><h2>{{r.kind}} {{r.day}}</h2><p>{{r.note}}</p>{% if manager and u.active and r.status=='Pending' %}<form method="post">{{fields('decision')}}<input type="hidden" name="row" value="{{loop.revindex0}}"><button name="choice" value="Approved">Approve</button><button name="choice" value="Rejected">Reject</button></form>{% endif %}</section>{% else %}<section>No requests yet.</section>{% endfor %}
+{% elif tab=='Accounts' %}
+{% if manager %}<section><h2>Add account</h2><form method="post">{{fields('add')}}{{credentials(true)}}<label>Role<select name="role">{% for role in roles if admin or role=='Employee' %}<option>{{role}}</option>{% endfor %}</select></label><label>Joining date<input type="date" name="start" required></label><label>Monthly salary ₹<input type="number" min="0" step=".01" name="salary" required></label><button>Create account</button></form></section>
+{% if u.active %}<section><h2>Salary settings · {{u.name}}</h2><form method="post">{{fields('settings')}}{% for k,label in [('salary','Monthly salary'),('penalty','Serious penalty'),('deposit','Monthly deposit')] %}<label>{{label}} ₹<input name="{{k}}" type="number" min="0" step=".01" value="{{p[k]}}" required></label>{% endfor %}<label>PF<input type="checkbox" name="pf" {{'checked' if p.pf}}></label><button>Save settings</button></form></section>{% endif %}{% endif %}
+{% if u.active %}<section><h2>{{u.name}}</h2><form method="post">{{fields('password')}}<label>New password<input type="password" name="password" minlength="8" required></label><button>{{'Change' if me.id==u.id else 'Reset'}} password</button></form>
+{% if me.id!=u.id %}<form method="post" onsubmit="return confirm('Deactivate this account?')">{{fields('deactivate')}}<button class="danger">Deactivate account</button></form>{% endif %}</section>{% endif %}
+{% endif %}
+{% if headers and not (tab=='Payslips' and draft) %}
+<section><div class="bar"><h2>{{m if tab=='Payslips' else 'History'}}</h2>{% if rows %}<div>{% for fmt in ['pdf','xlsx'] if manager or fmt=='pdf' %}<a href="{{url_for('home',id=u.id,tab=tab,day=day,span=span,export=fmt)}}">↓ {{fmt|upper}}</a>{% endfor %}</div>{% endif %}</div>
+{% if rows %}<div class="scroll"><table><tr>{% for k in headers %}<th>{{k}}</th>{% endfor %}</tr>{% for row in rows %}<tr>{% for x in row %}<td>{{x}}</td>{% endfor %}</tr>
+{% if manager and u.active and tab=='Deployment' %}<tr><td colspan="5"><details><summary>Edit deployment</summary>{{job(row,loop.index0)}}</details></td></tr>{% endif %}{% endfor %}</table></div>{% else %}<p>No records for this selection.</p>{% endif %}</section>{% endif %}
+{% endif %}</main></body></html>
